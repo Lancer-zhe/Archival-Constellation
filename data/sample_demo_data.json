@@ -1,0 +1,266 @@
+{
+  "nodes": [
+    {
+      "id": "t_demo_1",
+      "label": "近代报刊与公共舆论空间",
+      "group": "theme",
+      "count": 6,
+      "desc": "示例主题节点（点击下钻查看子星图，可随时一键清空示例库）"
+    },
+    {
+      "id": "t_demo_2",
+      "label": "概念史与中西思想译介",
+      "group": "theme",
+      "count": 5,
+      "desc": "示例主题节点：考察近代核心概念的跨语际传播与流变"
+    },
+    {
+      "id": "t_demo_3",
+      "label": "地方社会与近代市政演进",
+      "group": "theme",
+      "count": 4,
+      "desc": "示例主题节点：近代城市空间、商团与地方自治档案"
+    },
+    {
+      "id": "t_demo_4",
+      "label": "学术规范与史料考据方法",
+      "group": "theme",
+      "count": 3,
+      "desc": "示例主题节点：一手档案与二手研究交叉对读示范"
+    },
+    {
+      "id": "b_demo_p1",
+      "label": "《申报》近代报刊公版史料选辑",
+      "group": "primary_book",
+      "source_type": "primary",
+      "author": "《申报》馆（公有领域史料示例）",
+      "pdf": "申报史料选辑_示例.pdf",
+      "count": 5,
+      "desc": "一手史料/报刊档案示例 · 演示报刊期号与原书 PDF 页码直跳"
+    },
+    {
+      "id": "b_demo_p2",
+      "label": "《饮冰室合集》公版文献示例",
+      "group": "primary_book",
+      "source_type": "primary",
+      "author": "梁启超（公有领域文献示例）",
+      "pdf": "饮冰室合集_示例.pdf",
+      "count": 4,
+      "desc": "一手思想史文献示例 · 演示“同上，第X页”脚注链自动还原"
+    },
+    {
+      "id": "b_demo_s1",
+      "label": "《近代中国概念史研究导论（示例专著）》",
+      "group": "secondary_book",
+      "source_type": "secondary",
+      "author": "示例学者著",
+      "pdf": "近代概念史导论_示例.pdf",
+      "count": 5,
+      "desc": "二手学术专著示例 · 演示与一手史料同屏对照"
+    },
+    {
+      "id": "b_demo_s2",
+      "label": "《数字人文与历史知识图谱方法论（示例）》",
+      "group": "secondary_book",
+      "source_type": "secondary",
+      "author": "示例编委会",
+      "pdf": "数字人文方法论_示例.pdf",
+      "count": 4,
+      "desc": "二手研究方法示例 · 演示 PDF 高亮自动识别与页码偏移校准"
+    },
+    {
+      "id": "f_demo_1",
+      "label": "梁启超（示例人物）",
+      "group": "figure",
+      "count": 5,
+      "desc": "历史人物节点示例"
+    },
+    {
+      "id": "f_demo_2",
+      "label": "严复（示例人物）",
+      "group": "figure",
+      "count": 3,
+      "desc": "历史人物节点示例"
+    },
+    {
+      "id": "f_demo_3",
+      "label": "章太炎（示例人物）",
+      "group": "figure",
+      "count": 3,
+      "desc": "历史人物节点示例"
+    }
+  ],
+  "edges": [
+    {
+      "source": "t_demo_1",
+      "target": "t_demo_2",
+      "weight": 5
+    },
+    {
+      "source": "t_demo_1",
+      "target": "t_demo_3",
+      "weight": 4
+    },
+    {
+      "source": "t_demo_2",
+      "target": "t_demo_4",
+      "weight": 4
+    },
+    {
+      "source": "t_demo_1",
+      "target": "b_demo_p1",
+      "weight": 6
+    },
+    {
+      "source": "t_demo_1",
+      "target": "b_demo_p2",
+      "weight": 5
+    },
+    {
+      "source": "t_demo_2",
+      "target": "b_demo_p2",
+      "weight": 5
+    },
+    {
+      "source": "t_demo_2",
+      "target": "b_demo_s1",
+      "weight": 6
+    },
+    {
+      "source": "t_demo_3",
+      "target": "b_demo_p1",
+      "weight": 4
+    },
+    {
+      "source": "t_demo_4",
+      "target": "b_demo_s2",
+      "weight": 5
+    },
+    {
+      "source": "b_demo_p2",
+      "target": "f_demo_1",
+      "weight": 6
+    },
+    {
+      "source": "b_demo_s1",
+      "target": "f_demo_2",
+      "weight": 4
+    },
+    {
+      "source": "b_demo_s1",
+      "target": "f_demo_3",
+      "weight": 4
+    },
+    {
+      "source": "t_demo_2",
+      "target": "f_demo_1",
+      "weight": 5
+    },
+    {
+      "source": "t_demo_2",
+      "target": "f_demo_2",
+      "weight": 4
+    }
+  ],
+  "cards": [
+    {
+      "id": "c_0001",
+      "doc": "示例史料库（可一键清空）",
+      "section": "近代报刊与公共舆论 · 示例",
+      "date_tag": "1902年",
+      "book_id": "b_demo_p2",
+      "book_label": "《饮冰室合集》公版文献示例",
+      "work_citation": "梁启超：《新民说》，《饮冰室合集》专集之四，上海：中华书局，1936年",
+      "source_type": "primary",
+      "pdf_file": "饮冰室合集_示例.pdf",
+      "page": "第 12 页",
+      "page_num": 12,
+      "fn_raw": "[1] 梁启超：《新民说》，《饮冰室合集》专集之四，第12页。",
+      "comment": "【开源示例批注】此处演示一手思想史文献卡片。点击顶部「🗑️ 清空示例数据」即可开始构建你自己的私人史料星图。",
+      "highlights": [],
+      "media_key": "",
+      "themes": [
+        "t_demo_1",
+        "t_demo_2"
+      ],
+      "figures": [
+        "f_demo_1"
+      ],
+      "text": "国也者，积民而成。国之有民，犹身之有四肢、五脏、筋脉、血轮也。未有四肢已断、五脏已瘵、筋脉已伤、血轮已涸，而身犹能存者。"
+    },
+    {
+      "id": "c_0002",
+      "doc": "示例史料库（可一键清空）",
+      "section": "概念史与中西思想译介 · 示例",
+      "date_tag": "研究专著示例",
+      "book_id": "b_demo_s1",
+      "book_label": "《近代中国概念史研究导论（示例专著）》",
+      "work_citation": "示例学者：《近代中国概念史研究导论》，北京：示例出版社，2022年",
+      "source_type": "secondary",
+      "pdf_file": "近代概念史导论_示例.pdf",
+      "page": "第 45 页",
+      "page_num": 45,
+      "fn_raw": "[2] 示例学者：《近代中国概念史研究导论》，第45页。",
+      "comment": "【开源示例批注】此处演示二手学术专著卡片。在右侧面板点击「一手史料 vs 二手研究对照」，可将一手原文与二手学者论述并排对比。",
+      "highlights": [],
+      "media_key": "",
+      "themes": [
+        "t_demo_2",
+        "t_demo_4"
+      ],
+      "figures": [
+        "f_demo_1",
+        "f_demo_2"
+      ],
+      "text": "在近代东亚知识环流中，“社会”“群”“国民”等核心概念的译介并非简单的词义对译，而是伴随着士人阶层对新型公共领域的制度想象。"
+    },
+    {
+      "id": "c_0003",
+      "doc": "示例史料库（可一键清空）",
+      "section": "近代报刊与公共舆论 · 示例",
+      "date_tag": "1898年",
+      "book_id": "b_demo_p1",
+      "book_label": "《申报》近代报刊公版史料选辑",
+      "work_citation": "《论报馆有益于国事》，《申报》1898年5月",
+      "source_type": "primary",
+      "pdf_file": "申报史料选辑_示例.pdf",
+      "page": "第 2 版",
+      "page_num": 2,
+      "fn_raw": "[3] 《论报馆有益于国事》，《申报》1898年5月，第2版。",
+      "comment": "【开源示例批注】支持一键复制符合《历史研究》体例的规范脚注，或加入「论文论证篮」排序后导出带页底脚注的 Word 文档。",
+      "highlights": [],
+      "media_key": "",
+      "themes": [
+        "t_demo_1",
+        "t_demo_3"
+      ],
+      "figures": [],
+      "text": "夫报馆之设，所以通上下之情，达中外之故，凡朝野之利病、商贾之盈虚，皆得据事直书，俾阅者知所劝惩。"
+    },
+    {
+      "id": "c_0004",
+      "doc": "示例史料库（可一键清空）",
+      "section": "学术规范与史料考据方法 · 示例",
+      "date_tag": "方法论示例",
+      "book_id": "b_demo_s2",
+      "book_label": "《数字人文与历史知识图谱方法论（示例）》",
+      "work_citation": "示例编委会：《数字人文与历史知识图谱方法论》，2024年",
+      "source_type": "secondary",
+      "pdf_file": "数字人文方法论_示例.pdf",
+      "page": "第 18 页",
+      "page_num": 18,
+      "fn_raw": "[4] 示例编委会：《数字人文与历史知识图谱方法论》，第18页。",
+      "comment": "【开源示例批注】点击顶部「资料入库与连接 ➔ ✨ 识别 PDF 高亮入库」，即可拖入你自己的带高亮 PDF 专著，先在审核台逐条筛选修改后再纳入星图。",
+      "highlights": [],
+      "media_key": "",
+      "themes": [
+        "t_demo_4"
+      ],
+      "figures": [
+        "f_demo_3"
+      ],
+      "text": "通过将 PDF 阅读器中的荧光笔高亮标注与“同上”脚注链自动关联，并在三层嵌套式星图中进行可视化下钻，研究者可以有效避免传统全局双链图谱的“毛线球”过载问题。"
+    }
+  ],
+  "thumbs": {}
+}
