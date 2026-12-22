@@ -391,7 +391,7 @@
             }
 
             // 3. Multi-pass Collision Separation & Velocity Damping
-            const colIters = forces.collide ? forces.collide._getIterations() : 2;
+            const rawColIters = forces.collide ? forces.collide._getIterations() : 2; const colIters = nodes.length > 80 ? 1 : (nodes.length > 45 ? Math.min(2, rawColIters) : rawColIters);
             for (let it = 0; it < colIters; it++) {
               for (let i = 0; i < nodes.length; i++) {
                 const a = nodes[i];
@@ -3227,10 +3227,29 @@ h1, h2, h3, h4, p { margin: 0; }
           const anIds = new Set([...anarchThemeIds, ...anBooks.map(b => b.id)]);
           l1Nodes = state.nodes.filter(n => anIds.has(n.id)).map(n => ({ ...n, subLabel: `${n.count} 条 · 点击下钻` }));
         } else if (state.perspective === 'theme_book') {
-          l1Nodes = state.nodes.filter(n => n.group === 'primary_book' || n.group === 'secondary_book').map(n => ({
-            ...n,
-            subLabel: `${n.source_type === 'primary' ? '一手史料' : '研究专著'} (${n.count}条)`
-          }));
+          // Show core themes + Top 24 most-active books/archives so large vaults (300+ books) stay crisp & instant
+          const coreThemes = state.nodes.filter(n => n.group === 'theme');
+          const allBooks = state.nodes.filter(n => n.group === 'primary_book' || n.group === 'secondary_book');
+          const topBooks = [...allBooks]
+            .sort((a, b) => {
+              const aAi = a.is_ai_summary_only ? 1 : 0;
+              const bAi = b.is_ai_summary_only ? 1 : 0;
+              if (aAi !== bAi) return aAi - bAi; // prioritize deeply-read books with excerpts first
+              return (b.count || 0) - (a.count || 0);
+            })
+            .slice(0, 24);
+          l1Nodes = [
+            ...coreThemes.map(n => ({
+              ...n,
+              subLabel: `研究母题 (${n.count}条 · 点击下钻)`
+            })),
+            ...topBooks.map(n => ({
+              ...n,
+              subLabel: n.is_ai_summary_only
+                ? `🤖 AI代读专著 · 点击直看导读`
+                : `${n.source_type === 'primary' ? '一手史料' : '研究专著'} (${n.count}条)`
+            }))
+          ];
         } else if (state.perspective === 'figures') {
           l1Nodes = state.nodes.filter(n => n.group === 'figure').sort((a, b) => b.count - a.count).slice(0, 24).map(n => ({
             ...n,
@@ -3245,18 +3264,51 @@ h1, h2, h3, h4, p { margin: 0; }
           return idSet.has(sid) && idSet.has(tid) && e.weight >= Math.max(1, state.edgeThreshold);
         });
 
-        // If viewing pure books or pure figures where direct book-book edges weren't pre-stored, build shared-theme edges
-        if (l1Edges.length < 5 && l1Nodes.length > 5) {
-          const synthEdges = [];
-          for (let i = 0; i < l1Nodes.length; i++) {
-            for (let j = i + 1; j < l1Nodes.length; j++) {
-              const a = l1Nodes[i].id, b = l1Nodes[j].id;
-              let shared = 0;
-              state.cards.forEach(c => {
-                const hasA = c.book_id === a || c.figures.includes(a) || c.themes.includes(a);
-                const hasB = c.book_id === b || c.figures.includes(b) || c.themes.includes(b);
-                if (hasA && hasB) shared++;
+        // Also include AI-read book -> theme links in theme_book perspective
+        if (state.perspective === 'theme_book') {
+          const existingPair = new Set(l1Edges.map(e => {
+            const s = typeof e.source === 'object' ? e.source.id : e.source;
+            const t = typeof e.target === 'object' ? e.target.id : e.target;
+            return s < t ? `${s}||${t}` : `${t}||${s}`;
+          }));
+          l1Nodes.forEach(n => {
+            if ((n.group === 'secondary_book' || n.group === 'primary_book') && Array.isArray(n.themes)) {
+              n.themes.forEach(tid => {
+                if (idSet.has(tid)) {
+                  const k = n.id < tid ? `${n.id}||${tid}` : `${tid}||${n.id}`;
+                  if (!existingPair.has(k)) {
+                    existingPair.add(k);
+                    l1Edges.push({ source: tid, target: n.id, weight: Math.max(2, n.count || 2), isAiSpoke: !!n.is_ai_summary_only });
+                  }
+                }
               });
+            }
+          });
+        }
+
+        // Fast O(C + N^2) inverted-index synthetic edge builder (eliminates O(N^2 * C) UI freeze on large vaults)
+        if (l1Edges.length < 5 && l1Nodes.length > 5) {
+          const cappedNodes = l1Nodes.slice(0, 48);
+          const cappedIdSet = new Set(cappedNodes.map(n => n.id));
+          const cardSets = new Map();
+          cappedNodes.forEach(n => cardSets.set(n.id, new Set()));
+          state.cards.forEach((c, idx) => {
+            if (c.book_id && cappedIdSet.has(c.book_id)) cardSets.get(c.book_id).add(idx);
+            if (Array.isArray(c.figures)) c.figures.forEach(fid => { if (cappedIdSet.has(fid)) cardSets.get(fid).add(idx); });
+            if (Array.isArray(c.themes)) c.themes.forEach(tid => { if (cappedIdSet.has(tid)) cardSets.get(tid).add(idx); });
+          });
+          const synthEdges = [];
+          for (let i = 0; i < cappedNodes.length; i++) {
+            const a = cappedNodes[i].id;
+            const setA = cardSets.get(a);
+            if (!setA || setA.size === 0) continue;
+            for (let j = i + 1; j < cappedNodes.length; j++) {
+              const b = cappedNodes[j].id;
+              const setB = cardSets.get(b);
+              if (!setB || setB.size === 0) continue;
+              const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+              let shared = 0;
+              small.forEach(idx => { if (big.has(idx)) shared++; });
               if (shared >= 2) synthEdges.push({ source: a, target: b, weight: shared });
             }
           }
@@ -14503,561 +14555,6 @@ h1, h2, h3, h4, p { margin: 0; }
       document.body.removeChild(a);
       showToast('💾 已生成固化当前全部最新数据的独立 archival-knowledge-graph.html！');
     }
-  </script>
-) 安全重复注入，零冲突。
- * ============================================================================ */
-(function initBatchAiImportModule() {
-  if (window.__ARCHIVAL_BATCH_IMPORT_PATCH_LOADED__) return;
-  window.__ARCHIVAL_BATCH_IMPORT_PATCH_LOADED__ = true;
-
-  function normalizeBookKey(str) {
-    let s = (str || '').trim();
-    if (typeof window.convertTraditionalToSimplified === 'function') {
-      s = window.convertTraditionalToSimplified(s);
-    }
-    return s
-      .replace(/[《》〈〉「」『』()（）【】\[\]：:·\-—_,，.。!！?？\s　]/g, '')
-      .replace(/(ai导读版?|ocr|zlibrary.*|1lib.*)$/i, '')
-      .toLowerCase();
-  }
-
-  function composeAuthorYearDisplay(biblio, explicitAuthorYear) {
-    if (explicitAuthorYear && explicitAuthorYear.trim()) return explicitAuthorYear.trim();
-    if (!biblio || typeof biblio !== 'object') return 'AI 代读学术导读';
-    const parts = [];
-    if (biblio.author) parts.push(biblio.author);
-    if (biblio.translator) parts.push(`${biblio.translator} 译`);
-    const pubParts = [biblio.publisher, biblio.pub_year].filter(Boolean).join('，');
-    if (pubParts) parts.push(pubParts);
-    const jParts = [biblio.journal_name, biblio.volume_issue, biblio.page_range].filter(Boolean).join(' ');
-    if (jParts) parts.push(jParts);
-    return parts.join(' · ') || 'AI 代读学术导读';
-  }
-
-  function resolveThemeIds(rawThemes, autoCreateMissing = true) {
-    if (!Array.isArray(rawThemes) || rawThemes.length === 0) return [];
-    const out = [];
-    const seen = new Set();
-    rawThemes.forEach(item => {
-      const val = String(item || '').trim();
-      if (!val) return;
-      // 1. Exact ID match
-      let tNode = state.nodes.find(n => n.group === 'theme' && n.id === val);
-      // 2. Exact or Simplified-normalized label match
-      if (!tNode) {
-        const norm = normalizeBookKey(val);
-        tNode = state.nodes.find(n => n.group === 'theme' && normalizeBookKey(n.label) === norm);
-      }
-      // 3. Optionally auto-create new L1 theme
-      if (!tNode && autoCreateMissing) {
-        const newId = 't_custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-        tNode = {
-          id: newId,
-          label: val,
-          group: 'theme',
-          count: 0,
-          desc: '批量导入时自动创建的 L1 核心研究母题'
-        };
-        state.nodes.push(tNode);
-      }
-      if (tNode && !seen.has(tNode.id)) {
-        seen.add(tNode.id);
-        out.push(tNode.id);
-      }
-    });
-    return out;
-  }
-
-  function scanDuplicateWorkNodeGroups() {
-    const workNodes = state.nodes.filter(n => n.group === 'secondary_book' || n.group === 'primary_book');
-    const byKey = new Map();
-    workNodes.forEach(n => {
-      const md5 = (n.source_md5 || '').trim().toLowerCase();
-      const normTitle = normalizeBookKey(n.label);
-      const key = md5 ? `md5:${md5}` : (normTitle ? `title:${normTitle}` : '');
-      if (!key) return;
-      if (!byKey.has(key)) byKey.set(key, []);
-      byKey.get(key).push(n);
-    });
-    // Also catch cross-key duplicates where one has MD5 and another has same normalized title without MD5
-    const byTitle = new Map();
-    workNodes.forEach(n => {
-      const normTitle = normalizeBookKey(n.label);
-      if (!normTitle) return;
-      if (!byTitle.has(normTitle)) byTitle.set(normTitle, []);
-      byTitle.get(normTitle).push(n);
-    });
-
-    const groups = [];
-    const usedIds = new Set();
-    const pushGroup = (arr, reason) => {
-      const fresh = arr.filter(n => !usedIds.has(n.id));
-      if (fresh.length >= 2) {
-        fresh.forEach(n => usedIds.add(n.id));
-        // Primary target: prefer node with highest excerpt count, then bound PDF, then AI guide
-        fresh.sort((a, b) => {
-          if ((b.count || 0) !== (a.count || 0)) return (b.count || 0) - (a.count || 0);
-          const aPdf = (state.pdfRawBytesMap && state.pdfRawBytesMap[a.id]) ? 1 : 0;
-          const bPdf = (state.pdfRawBytesMap && state.pdfRawBytesMap[b.id]) ? 1 : 0;
-          if (bPdf !== aPdf) return bPdf - aPdf;
-          return (b.ai_guide ? 1 : 0) - (a.ai_guide ? 1 : 0);
-        });
-        groups.push({ primary: fresh[0], duplicates: fresh.slice(1), reason });
-      }
-    };
-
-    byKey.forEach((arr, k) => {
-      if (k.startsWith('md5:') && arr.length >= 2) pushGroup(arr, '相同 PDF MD5');
-    });
-    byTitle.forEach(arr => {
-      if (arr.length >= 2) pushGroup(arr, '同名/简繁等价书目');
-    });
-    return groups;
-  }
-
-  function importAiGuidesBatchPayload(rawPayload, options = {}) {
-    const autoCreateThemes = options.autoCreateThemes !== false;
-    const foldReviews = options.foldReviews !== false;
-    const records = Array.isArray(rawPayload)
-      ? rawPayload
-      : (rawPayload && Array.isArray(rawPayload.items) ? rawPayload.items
-        : (rawPayload && Array.isArray(rawPayload.books) ? rawPayload.books : []));
-
-    const stats = {
-      total: records.length,
-      created: 0,
-      updatedByMd5: 0,
-      mergedByTitle: 0,
-      foldedAsReview: 0,
-      skipped: 0,
-      errors: []
-    };
-
-    records.forEach((rec, idx) => {
-      try {
-        if (!rec || typeof rec !== 'object') { stats.skipped++; return; }
-        let rawLabel = String(rec.label || rec.title || '').trim();
-        if (!rawLabel) {
-          stats.errors.push(`第 ${idx + 1} 条缺少 label/title，已跳过`);
-          stats.skipped++;
-          return;
-        }
-        if (!rawLabel.startsWith('《')) rawLabel = `《${rawLabel}》`;
-
-        const md5 = String(rec.source_md5 || rec.md5 || '').trim().toLowerCase();
-        const sourcePath = String(rec.source_path || '').trim();
-        const biblio = (rec.biblio && typeof rec.biblio === 'object') ? { ...rec.biblio } : null;
-        const gRaw = (rec.ai_guide && typeof rec.ai_guide === 'object') ? rec.ai_guide : rec;
-        const guideObj = {
-          author_year: composeAuthorYearDisplay(biblio, gRaw.author_year || rec.author_year || ''),
-          core_thesis: String(gRaw.core_thesis || '').trim(),
-          chapter_summary: String(gRaw.chapter_summary || '').trim(),
-          primary_sources_used: String(gRaw.primary_sources_used || '').trim(),
-          critique_notes: String(gRaw.critique_notes || '').trim(),
-          coverage_note: String(gRaw.coverage_note || rec.coverage_note || '').trim(),
-          updated_at: String(gRaw.updated_at || new Date().toISOString().slice(0, 10))
-        };
-
-        // Optional: Fold directly as a book review if review_of matches an existing book!
-        if (foldReviews && rec.review_of) {
-          const targetKey = normalizeBookKey(rec.review_of);
-          const hostBook = state.nodes.find(n =>
-            (n.group === 'secondary_book' || n.group === 'primary_book') &&
-            normalizeBookKey(n.label).includes(targetKey)
-          );
-          if (hostBook) {
-            hostBook.reviews = Array.isArray(hostBook.reviews) ? hostBook.reviews : [];
-            const summaryStr = [
-              guideObj.core_thesis ? `【核心命题】${guideObj.core_thesis}` : '',
-              guideObj.chapter_summary ? `【章节要点】${guideObj.chapter_summary}` : '',
-              guideObj.critique_notes ? `【批评视角】${guideObj.critique_notes}` : ''
-            ].filter(Boolean).join('\n\n') || String(rec.summary || rec.desc || '');
-            const revNorm = normalizeBookKey(rawLabel);
-            const existingRev = hostBook.reviews.find(r => normalizeBookKey(r.title) === revNorm);
-            if (existingRev) {
-              existingRev.summary = summaryStr || existingRev.summary;
-              existingRev.author_venue = guideObj.author_year || existingRev.author_venue;
-              existingRev.source_md5 = md5 || existingRev.source_md5;
-              existingRev.updated_at = guideObj.updated_at;
-            } else {
-              hostBook.reviews.unshift({
-                id: 'rev_batch_' + Date.now() + '_' + idx,
-                title: rawLabel,
-                relation_type: rec.relation_type || '书评',
-                author_venue: guideObj.author_year,
-                url: rec.url || '',
-                summary: summaryStr,
-                source_md5: md5,
-                source_path: sourcePath,
-                updated_at: guideObj.updated_at
-              });
-            }
-            stats.foldedAsReview++;
-            return;
-          }
-        }
-
-        const resolvedThemes = resolveThemeIds(rec.themes || [], autoCreateThemes);
-
-        // Deduplication Step 1: Match by source_md5
-        let targetNode = md5
-          ? state.nodes.find(n => (n.source_md5 || '').trim().toLowerCase() === md5)
-          : null;
-        let matchReason = targetNode ? 'md5' : '';
-
-        // Deduplication Step 2: Match by normalized book title (Traditional/Simplified aware)
-        if (!targetNode) {
-          const normKey = normalizeBookKey(rawLabel);
-          if (normKey) {
-            targetNode = state.nodes.find(n =>
-              (n.group === 'secondary_book' || n.group === 'primary_book') &&
-              normalizeBookKey(n.label) === normKey
-            );
-            if (targetNode) matchReason = 'title';
-          }
-        }
-
-        if (targetNode) {
-          // Merge cleanly into existing node (preserves all excerpt cards, bound PDFs, and existing reviews!)
-          if (md5) targetNode.source_md5 = md5;
-          if (sourcePath) targetNode.source_path = sourcePath;
-          if (biblio) targetNode.biblio = { ...(targetNode.biblio || {}), ...biblio };
-          if (rec.venue_or_container) targetNode.venue_or_container = rec.venue_or_container;
-          if (rec.work_genre) targetNode.work_genre = rec.work_genre;
-          targetNode.ai_guide = {
-            ...(targetNode.ai_guide || {}),
-            ...Object.fromEntries(Object.entries(guideObj).filter(([_, v]) => v !== ''))
-          };
-          if (resolvedThemes.length > 0) {
-            targetNode.themes = Array.from(new Set([...(targetNode.themes || []), ...resolvedThemes]));
-          }
-          if (Array.isArray(rec.reviews) && rec.reviews.length > 0) {
-            targetNode.reviews = Array.isArray(targetNode.reviews) ? targetNode.reviews : [];
-            const existTitles = new Set(targetNode.reviews.map(r => normalizeBookKey(r.title)));
-            rec.reviews.forEach(r => {
-              if (r && r.title && !existTitles.has(normalizeBookKey(r.title))) {
-                targetNode.reviews.push({
-                  id: r.id || ('rev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
-                  title: r.title,
-                  relation_type: r.relation_type || '书评',
-                  author_venue: r.author_venue || '',
-                  url: r.url || '',
-                  summary: r.summary || '',
-                  updated_at: r.updated_at || guideObj.updated_at
-                });
-                existTitles.add(normalizeBookKey(r.title));
-              }
-            });
-          }
-          if (targetNode.count > 0) {
-            targetNode.is_ai_summary_only = false;
-            targetNode.upgraded_from_ai = true;
-          }
-          if (matchReason === 'md5') stats.updatedByMd5++;
-          else stats.mergedByTitle++;
-        } else {
-          // Create new AI-read node
-          const grp = rec.group === 'primary_book' ? 'primary_book' : 'secondary_book';
-          const newNode = {
-            id: 'b_ai_batch_' + (md5 ? md5.slice(0, 10) : (Date.now() + '_' + idx)),
-            label: rawLabel,
-            group: grp,
-            source_type: grp === 'primary_book' ? 'primary' : 'secondary',
-            work_genre: rec.work_genre || (grp === 'primary_book' ? 'primary_archive' : 'monograph'),
-            venue_or_container: rec.venue_or_container || (biblio && biblio.journal_name) || '',
-            is_ai_summary_only: true,
-            count: 0,
-            pdf: rec.pdf || (rawLabel.replace(/[《》]/g, '') + '.pdf'),
-            source_md5: md5,
-            source_path: sourcePath,
-            biblio: biblio || undefined,
-            desc: rec.desc || '🤖 AI 代读二手专著（批量入库 · 提供四维学术史导读，不进 L3 摘抄层）',
-            themes: resolvedThemes,
-            ai_guide: guideObj,
-            reviews: Array.isArray(rec.reviews) ? rec.reviews : []
-          };
-          state.nodes.push(newNode);
-          stats.created++;
-        }
-      } catch (err) {
-        stats.errors.push(`第 ${idx + 1} 条解析异常: ${err.message}`);
-        stats.skipped++;
-      }
-    });
-
-    if (typeof recomputeGraphWeights === 'function') recomputeGraphWeights();
-    if (typeof classifyAllNodesAcademicGenres === 'function') classifyAllNodesAcademicGenres();
-    if (typeof persistAiBookGuides === 'function') persistAiBookGuides();
-    if (typeof renderLeftSidebarList === 'function') renderLeftSidebarList();
-    if (typeof renderForceGraph === 'function') renderForceGraph();
-    if (state.rightDrawerOpen && typeof renderRightDetailDrawer === 'function') renderRightDetailDrawer();
-    if (typeof autoSaveVaultLocally === 'function') autoSaveVaultLocally(true);
-    return stats;
-  }
-
-  function exportCurrentVaultBackupJson() {
-    const snap = {
-      exported_at: new Date().toISOString(),
-      schema_version: 'archival_constellation_v3',
-      nodes: state.nodes,
-      cards: state.cards,
-      bookPageOffsets: state.bookPageOffsets || {},
-      customNodeGenreMap: state.customNodeGenreMap || {}
-    };
-    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `史料星丛_全库备份_${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    if (typeof showToast === 'function') showToast('💾 已导出当前全库 JSON 备份文件！');
-  }
-
-  function mountBatchImportUI() {
-    if (document.getElementById('modalBatchAiJsonImport')) return;
-
-    // 1. Add Menu Entry to #unifiedIngestMenu
-    const menu = document.getElementById('unifiedIngestMenu');
-    if (menu && !document.getElementById('btnOpenBatchAiJsonModal')) {
-      const btn = document.createElement('button');
-      btn.id = 'btnOpenBatchAiJsonModal';
-      btn.className = 'w-full text-left px-3 py-2.5 rounded-lg hover:bg-slate-800/90 text-slate-100 flex items-start gap-2.5 transition group';
-      btn.innerHTML = `
-        <div class="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-emerald-500 group-hover:text-white transition">
-          <span>📦</span>
-        </div>
-        <div>
-          <div class="font-semibold text-emerald-200">批量导入 AI 导读 JSON & 重复清理</div>
-          <div class="text-[11px] text-slate-400 leading-snug mt-0.5">支持 500+ 本一键入库 · MD5/同名自动去重合并 · 一键清理重复节点</div>
-        </div>
-      `;
-      btn.addEventListener('click', () => {
-        menu.classList.add('hidden');
-        openBatchAiJsonModal();
-      });
-      menu.appendChild(btn);
-    }
-
-    // 2. Append Modal DOM
-    const modalWrap = document.createElement('div');
-    modalWrap.id = 'modalBatchAiJsonImport';
-    modalWrap.className = 'hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-text';
-    modalWrap.innerHTML = `
-      <div class="bg-[#FDFBF7] text-stone-900 border border-stone-300 rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-600 text-white">📦 批量入库与去重</span>
-            <h3 class="font-serif-sc font-bold text-base">批量导入 AI 导读 JSON & 重复节点一键清理</h3>
-          </div>
-          <button type="button" id="btnCloseBatchAiJsonModal" class="text-slate-400 hover:text-white p-1 text-lg font-bold">✕</button>
-        </div>
-
-        <div class="px-5 pt-3 pb-2 bg-[#F5F0E6] border-b border-stone-300 flex items-center justify-between gap-2 flex-wrap shrink-0">
-          <div class="flex items-center gap-2">
-            <button type="button" id="tabBatchJsonImport" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white shadow-sm">📦 批量导入 JSON</button>
-            <button type="button" id="tabBatchDupCleaner" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-stone-200 hover:bg-stone-300 text-stone-800">🧹 扫描并合并重复节点</button>
-          </div>
-          <button type="button" id="btnBackupVaultBeforeBatch" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold">💾 导入前先备份当前库 JSON</button>
-        </div>
-
-        <div class="p-5 overflow-y-auto space-y-4 flex-1">
-          <!-- TAB 1: BATCH IMPORT -->
-          <div id="panelBatchJsonImport" class="space-y-3.5">
-            <div class="bg-white rounded-xl p-4 border border-stone-300 shadow-sm space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-stone-800">1. 选择本地 JSON 文件（或直接在下方粘贴 JSON 数组）</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" id="btnCopyBatchSchemaSample" class="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-semibold">📋 复制标准 Schema 示例</button>
-                  <label class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer">
-                    📂 选择 .json 文件
-                    <input type="file" id="inputBatchAiJsonFile" accept=".json,application/json" class="hidden" />
-                  </label>
-                </div>
-              </div>
-              <textarea id="textareaBatchAiJson" rows="7" class="w-full rounded-lg border border-stone-300 bg-stone-50 p-2.5 font-mono text-[11px] text-stone-900 focus:outline-none focus:border-emerald-600" placeholder='支持粘贴 JSON 数组 [...] 或 {"items": [...]}，每条含 label, source_md5, source_path, biblio, themes, ai_guide 等字段...'></textarea>
-              <div class="flex flex-wrap items-center gap-4 text-xs text-stone-700">
-                <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" id="chkBatchAutoCreateTheme" checked class="rounded text-emerald-700" />
-                  <span>遇到库内尚不存在的 L1 母题名称时自动新建</span>
-                </label>
-                <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" id="chkBatchFoldReviews" checked class="rounded text-emerald-700" />
-                  <span>若条目含 <code>review_of</code> 字段，自动折叠进目标原书的书评区</span>
-                </label>
-              </div>
-              <div id="batchImportResultBox" class="hidden p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1"></div>
-            </div>
-            <div class="flex items-center justify-end gap-2">
-              <button type="button" id="btnRunBatchAiJsonImport" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow-md">✅ 执行批量去重入库</button>
-            </div>
-          </div>
-
-          <!-- TAB 2: DUPLICATE NODE CLEANER -->
-          <div id="panelBatchDupCleaner" class="hidden space-y-3.5">
-            <div class="bg-white rounded-xl p-4 border border-stone-300 shadow-sm space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <div class="text-xs text-stone-700">自动扫描库内具有<strong>相同 MD5</strong> 或 <strong>简繁归一化后完全同名</strong> 的重复书目节点（如超时产生的重复 AI 节点、或同书名的摘抄本与 AI 导读本），一键无损合并。</div>
-                <button type="button" id="btnRescanDuplicates" class="px-3 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-800 text-xs font-bold shrink-0">🔄 重新扫描</button>
-              </div>
-              <div id="dupCleanerListBox" class="max-h-64 overflow-y-auto space-y-2 text-xs"></div>
-            </div>
-            <div class="flex items-center justify-end gap-2">
-              <button type="button" id="btnMergeAllDuplicatesNow" class="px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-bold shadow-md">🧹 一键无损合并全部重复组</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(modalWrap);
-
-    const switchTab = (tab) => {
-      const tImp = document.getElementById('tabBatchJsonImport');
-      const tDup = document.getElementById('tabBatchDupCleaner');
-      const pImp = document.getElementById('panelBatchJsonImport');
-      const pDup = document.getElementById('panelBatchDupCleaner');
-      if (tab === 'dup') {
-        tDup.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-700 text-white shadow-sm';
-        tImp.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-stone-200 hover:bg-stone-300 text-stone-800';
-        pImp.classList.add('hidden');
-        pDup.classList.remove('hidden');
-        renderDupList();
-      } else {
-        tImp.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white shadow-sm';
-        tDup.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-stone-200 hover:bg-stone-300 text-stone-800';
-        pDup.classList.add('hidden');
-        pImp.classList.remove('hidden');
-      }
-    };
-
-    const renderDupList = () => {
-      const box = document.getElementById('dupCleanerListBox');
-      const groups = scanDuplicateWorkNodeGroups();
-      if (!box) return;
-      if (groups.length === 0) {
-        box.innerHTML = '<div class="p-4 text-center text-emerald-800 bg-emerald-50 rounded-lg border border-emerald-200 font-semibold">✅ 太棒了！当前书库未发现任何重复 MD5 或同名重复书目节点。</div>';
-        return;
-      }
-      box.innerHTML = groups.map((g, i) => `
-        <div class="p-2.5 rounded-lg border border-amber-300 bg-amber-50/70 space-y-1">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-stone-900">重复组 #${i + 1}（${g.reason}）</span>
-            <span class="text-[11px] text-amber-900 font-semibold">将保留主节点并无损吸纳 ${g.duplicates.length} 个重复节点</span>
-          </div>
-          <div class="text-[11px] text-emerald-900">• <strong>保留主节点</strong>：${g.primary.label}（${g.primary.count || 0} 条摘抄${g.primary.ai_guide ? ' · 含AI导读' : ''}）</div>
-          <div class="text-[11px] text-stone-700">• <strong>并入清理</strong>：${g.duplicates.map(d => `${d.label}（${d.count || 0}条${d.ai_guide ? '·AI导读' : ''}）`).join('、')}</div>
-        </div>
-      `).join('');
-    };
-
-    document.getElementById('btnCloseBatchAiJsonModal').onclick = () => modalWrap.classList.add('hidden');
-    document.getElementById('tabBatchJsonImport').onclick = () => switchTab('import');
-    document.getElementById('tabBatchDupCleaner').onclick = () => switchTab('dup');
-    document.getElementById('btnBackupVaultBeforeBatch').onclick = exportCurrentVaultBackupJson;
-    document.getElementById('btnRescanDuplicates').onclick = renderDupList;
-
-    document.getElementById('inputBatchAiJsonFile').addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const text = await file.text();
-      document.getElementById('textareaBatchAiJson').value = text;
-      if (typeof showToast === 'function') showToast(`📂 已读取文件 ${file.name}，点击「执行批量去重入库」即可导入`);
-      e.target.value = '';
-    });
-
-    document.getElementById('btnCopyBatchSchemaSample').onclick = () => {
-      const sample = JSON.stringify({
-        schema_version: 'ai_guide_batch_v1',
-        items: [{
-          label: '《太陽旗下的青春物語》',
-          group: 'secondary_book',
-          work_genre: 'monograph',
-          source_md5: 'd41d8cd98f00b204e9800998ecf8427e',
-          source_path: 'E:\\台湾史书库\\太陽旗下的青春物語.pdf',
-          themes: ['台湾文化协会与白话文/罗马字运动'],
-          biblio: {
-            author: '作者名',
-            translator: '',
-            publisher: '出版社全称',
-            pub_year: '2020',
-            journal_name: '',
-            volume_issue: '',
-            page_range: ''
-          },
-          ai_guide: {
-            core_thesis: '核心命题与学术史定位...',
-            chapter_summary: '分章节详细摘要...',
-            primary_sources_used: '征引核心一手史料线索...',
-            critique_notes: '研究局限性与批判切入点...',
-            coverage_note: '全文260页200DPI视觉通读'
-          }
-        }]
-      }, null, 2);
-      navigator.clipboard?.writeText(sample);
-      document.getElementById('textareaBatchAiJson').value = sample;
-      if (typeof showToast === 'function') showToast('📋 已将标准 Schema 示例填入文本框并复制到剪贴板');
-    };
-
-    document.getElementById('btnRunBatchAiJsonImport').onclick = () => {
-      const raw = document.getElementById('textareaBatchAiJson').value.trim();
-      const resBox = document.getElementById('batchImportResultBox');
-      if (!raw) {
-        if (typeof showToast === 'function') showToast('请先选择 JSON 文件或粘贴 JSON 内容');
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        const stats = importAiGuidesBatchPayload(parsed, {
-          autoCreateThemes: document.getElementById('chkBatchAutoCreateTheme').checked,
-          foldReviews: document.getElementById('chkBatchFoldReviews').checked
-        });
-        resBox.classList.remove('hidden');
-        resBox.innerHTML = `
-          <div class="font-bold">✅ 批量导入完成（共处理 ${stats.total} 条）：</div>
-          <div>• 新建书目：<strong>${stats.created}</strong> 本 ｜ MD5 命中更新：<strong>${stats.updatedByMd5}</strong> 本 ｜ 同名合并入已有书目：<strong>${stats.mergedByTitle}</strong> 本 ｜ 自动折叠为书评：<strong>${stats.foldedAsReview}</strong> 篇 ｜ 跳过：${stats.skipped}</div>
-          ${stats.errors.length ? `<div class="text-rose-800 pt-1">⚠️ 异常明细：${stats.errors.slice(0, 5).join('；')}</div>` : ''}
-        `;
-        if (typeof showToast === 'function') showToast(`📦 批量入库完成：新增 ${stats.created}，更新/合并 ${stats.updatedByMd5 + stats.mergedByTitle}，折叠书评 ${stats.foldedAsReview}`);
-      } catch (err) {
-        resBox.classList.remove('hidden');
-        resBox.innerHTML = `<div class="text-rose-800 font-bold">❌ JSON 解析失败：${err.message}</div>`;
-      }
-    };
-
-    document.getElementById('btnMergeAllDuplicatesNow').onclick = () => {
-      const groups = scanDuplicateWorkNodeGroups();
-      if (groups.length === 0) {
-        if (typeof showToast === 'function') showToast('当前没有需要清理的重复节点');
-        return;
-      }
-      groups.forEach(g => {
-        if (typeof window.performAtomicNodeMerge === 'function') {
-          window.performAtomicNodeMerge(g.primary.id, g.duplicates.map(d => d.id), g.primary.label, true);
-        }
-      });
-      renderDupList();
-      if (typeof showToast === 'function') showToast(`🧹 已无损合并 ${groups.length} 组重复书目节点！`);
-    };
-
-    window.openBatchAiJsonModal = (initialTab = 'import') => {
-      modalWrap.classList.remove('hidden');
-      switchTab(initialTab);
-    };
-  }
-
-  window.importAiGuidesBatchPayload = importAiGuidesBatchPayload;
-  window.scanDuplicateWorkNodeGroups = scanDuplicateWorkNodeGroups;
-  window.exportCurrentVaultBackupJson = exportCurrentVaultBackupJson;
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountBatchImportUI);
-  } else {
-    setTimeout(mountBatchImportUI, 120);
-  }
-})();
-
   </script>
 </body>
 </html>
