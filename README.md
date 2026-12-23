@@ -1,5 +1,10 @@
 # 🌌 Archival Constellation (史料星丛)
-
+<p>
+  <img src="https://img.shields.io/badge/License-MIT-amber.svg" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Browser-teal.svg" alt="Platform: Windows / macOS / Browser" />
+  <img src="https://img.shields.io/badge/Offline-100%25%20Zero--CDN-emerald.svg" alt="Offline: 100% Zero-CDN" />
+  <a href="https://github.com/Lancer-zhe/Archival-Constellation/actions/workflows/verify-macos.yml"><img src="https://github.com/Lancer-zhe/Archival-Constellation/actions/workflows/verify-macos.yml/badge.svg" alt="macOS Verify" /></a>
+</p>
 ## ⬇️ 下载桌面版（零依赖 · 纯离线运行）
 
 <p>
