@@ -16,7 +16,7 @@ permissions:
 jobs:
   verify-on-macos:
    runs-on: macos-15-intel
-    steps:
+   steps:
       - name: 1. Download macOS archive from Release
         env:
           GH_TOKEN: ${{ github.token }}
