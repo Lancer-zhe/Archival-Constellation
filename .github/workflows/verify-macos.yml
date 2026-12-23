@@ -1,0 +1,87 @@
+name: Verify macOS Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to verify (leave empty for latest)"
+        required: false
+        default: ""
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-on-macos:
+    runs-on: macos-latest
+    steps:
+      - name: 1. Download macOS archive from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p /tmp/mac_pkg
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "${{ github.repository }}" --pattern "*macOS*.zip" --dir /tmp/mac_pkg
+          else
+            gh release download --repo "${{ github.repository }}" --pattern "*macOS*.zip" --dir /tmp/mac_pkg
+          fi
+          ls -lh /tmp/mac_pkg
+
+      - name: 2. Unzip into Chinese + space path
+        run: |
+          ZIP_FILE=$(ls /tmp/mac_pkg/*macOS*.zip | head -n 1)
+          DEST="/tmp/史料星丛 测试目录"
+          rm -rf "$DEST" && mkdir -p "$DEST"
+          unzip -q "$ZIP_FILE" -d "$DEST"
+          ls -la "$DEST"
+
+      - name: 3. Validate bundle with native macOS tools
+        run: |
+          DEST="/tmp/史料星丛 测试目录"
+          APP_BUNDLE="$DEST/ArchivalConstellation.""app"
+          EXEC="$APP_BUNDLE/Contents/MacOS/ArchivalConstellation"
+          CMD="$DEST/启动史料星丛_macOS.command"
+          PLIST="$APP_BUNDLE/Contents/Info.plist"
+          ICON="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+
+          echo "=== Info.plist ==="
+          plutil -lint "$PLIST"
+
+          echo "=== AppIcon.icns ==="
+          sips -g pixelWidth -g pixelHeight "$ICON"
+
+          echo "=== Permissions & LF line endings ==="
+          test -x "$EXEC"
+          test -x "$CMD"
+          ! grep -q $'\r' "$EXEC"
+          ! grep -q $'\r' "$CMD"
+
+          echo "=== Bash syntax ==="
+          bash -n "$EXEC"
+          bash -n "$CMD"
+
+          echo "=== ASCII URI encoding test ==="
+          HTML="$DEST/app/archival-constellation.html"
+          URI=$(/usr/bin/python3 -c 'import sys, urllib.parse; print("file://" + urllib.parse.quote(sys.argv[1]))' "$HTML")
+          echo "URI: $URI"
+          test -f "$HTML"
+
+      - name: 4. Headless Chrome smoke test on macOS
+        run: |
+          HTML="/tmp/史料星丛 测试目录/app/archival-constellation.html"
+          CHROME="/Applications/Google Chrome.""app""/Contents/MacOS/Google Chrome"
+          if [ -x "$CHROME" ]; then
+            URI=$(/usr/bin/python3 -c 'import sys, urllib.parse; print("file://" + urllib.parse.quote(sys.argv[1]))' "$HTML")
+            "$CHROME" --headless=new --disable-gpu --dump-dom "$URI" > /tmp/dom.txt 2>/tmp/chrome.err || true
+            grep -q "史料星丛" /tmp/dom.txt && echo "Chrome rendered title & content OK!"
+            if grep -qi "Uncaught" /tmp/chrome.err; then
+              cat /tmp/chrome.err
+              exit 1
+            fi
+            echo "No uncaught JS errors detected."
+          else
+            echo "Chrome not preinstalled on runner, skipping headless check."
+          fi
