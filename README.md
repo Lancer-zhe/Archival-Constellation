@@ -1,4 +1,11 @@
 # 🌌 Archival Constellation (史料星丛)
+## ⬇️ 下载桌面版（零依赖 · 纯离线运行）
+
+[[https://img.shields.io/badge/下载-Windows%20版%20(.exe]-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Lancer-zhe/Archival-Constellation/releases/latest)
+[[https://img.shields.io/badge/下载-macOS%20版%20(.app%20Beta]-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Lancer-zhe/Archival-Constellation/releases/latest)
+
+> - **Windows 用户**：下载 `Windows` 压缩包并完整解压，双击 **`ArchivalConstellation.exe`** 即可使用（独立窗口，自动保存数据至 `data/LiveProfile`）。
+> - **macOS 用户**：下载 `macOS` 压缩包（支持 Apple Silicon 与 Intel）并解压，**右键**点击 **`[invalid URL]` → 打开**放行一次即可使用；若系统拦截，直接用 Safari / Chrome 打开包内 `app/archival-constellation.html` 也能完整使用。
 
 > **面向历史学与人文社科研究者的本地离线嵌套式知识星图、PDF 高亮摘抄审核与学术脚注工作台**  
 > *A 100% Offline, Nested Knowledge Constellation & PDF Highlight-to-Footnote Workbench for Historians and Humanities Researchers.*
