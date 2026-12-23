@@ -104,12 +104,25 @@ Archival-Constellation/
 - **书评折叠挂载**：专著节点内置多书评与外链管理面板，支持将独立书评节点一键折叠至所属书目。
 - **宽屏星图与侧栏排版优化**：升级宽屏椭圆多环布局与「舒展 / 宽松 / 紧凑」间距切换，并修复长书名在右侧抽屉中被挤压换行的问题。
 
-## ⚡ 更新摘要（2026-12-22）
+## 🎉 重磅更新（2026-12-23）
 
-### 🐛 问题修复与性能优化
-- **修复「主题 × 书目史料」大书库卡死问题**：用 $O(C + N^2)$ 倒排索引替换原有的嵌套遍历逻辑，并将该视图优化为「核心研究母题 + Top 24 高频书目史料」精简星图（同时补全 AI 导读节点到母题的连线）与自适应碰撞降档，500+ 节点书库下点击可瞬间出图。
+### 🍎 全新登场：macOS 离线独立版（Beta）
+史料星丛正式迈入 **Windows + macOS 双平台时代**！现在 Mac 学者也能开箱即用这套 100% 离线、零外部依赖的史学知识星图工作台：
+- **双架构通吃**：原生 `.app` 应用包（`ArchivalConstellation.app`），同时兼容 **Apple Silicon（M1–M4）** 与 **Intel Mac**，内嵌 6 档高清苹果 `.icns`「浑仪星丛」主题图标。
+- **自动独立窗口启动**：智能识别本机 Chrome / Edge / Brave 等浏览器并以无地址栏独立桌面窗口运行（未安装时自动回退至 Safari）；同步附赠备用双击脚本 `启动史料星丛_macOS.command`。
+- **便携与安装双模式**：在解压目录运行自动保存数据至 `data/LiveProfile`，拖入「应用程序 (`/Applications`)」则自动切换至 `~/Library/Application Support/ArchivalConstellation/LiveProfile`。
+- **首次打开小贴士**：因开源项目暂未进行苹果商业签名，首次打开请**右键点击 `.app` → 选择「打开」**放行一次即可（详见包内 `README_macOS.md`）；若系统仍拦截，直接用 Safari / Chrome 打开 `app/archival-constellation.html` 同样完整可用。*（当前 macOS 版为 Beta 首发，欢迎通过 Issue 反馈真机体验！）*
+
+---
+
+### ⚡ 核心性能与桌面端升级
+- **修复「主题 × 书目史料」大书库卡死问题**：用 $O(C + N^2)$ 倒排索引替换原有的嵌套遍历逻辑，优化为「核心研究母题 + Top 24 高频书目史料」精简星图（补全 AI 导读节点到母题的连线）并启用自适应碰撞降档，500+ 节点书库下点击可瞬间出图。
 - **清理冗余脚本片段**：移除旧版实验性补丁残留，确保离线单文件 0 报错纯净运行。
+- **Windows 启动器便携化升级**：`ArchivalConstellation.exe` 改为优先读取与创建同目录 `data\LiveProfile`（防系统磁盘清理误删），并通过纯 ASCII UTF-8 百分比编码 URI 稳定支持中文路径独立窗口启动。
 
-### 🖥️ 桌面启动器升级
-- **便携数据目录优先（防系统清理丢失）**：`ArchivalConstellation.exe` 改为优先读取与创建同目录下的 `data\LiveProfile`（不再默认写入易被 Windows 磁盘清理误删的 `%TEMP%`），同时向下兼容旧版 `%TEMP%\ArchivalDesktopProfile`。
-- **中文路径独立窗口直通**：通过纯 ASCII UTF-8 百分比编码生成 `file:///` URI 传入 Edge `--app` 模式，中文目录下也可稳定以无地址栏独立桌面窗口启动。
+---
+
+### 📦 下载指引
+请在下方 **Assets** 中按系统选择下载对应压缩包并**完整解压**后运行：
+- **Windows 用户**：下载 Windows 版压缩包，双击 `ArchivalConstellation.exe`
+- **macOS 用户**：下载 macOS 版压缩包，右键打开 `ArchivalConstellation.app`
